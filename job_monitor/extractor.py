@@ -13,6 +13,86 @@ class JobExtractor:
         else:
             logger.warning("OPENAI_API_KEY not found. Extraction will be limited.")
 
+    def should_include_job(self, job_data):
+        """
+        Quick LLM check to determine if job meets criteria:
+        - NOT a government job (schools/non-profits OK)
+        - IS indirect procurement (software, support, operations - NOT COGS/raw materials)
+        
+        Returns: (should_include: bool, reason: str)
+        """
+        if not self.client:
+            logger.warning("No OpenAI client. Accepting all jobs by default.")
+            return True, "No LLM available"
+        
+        company_name = job_data.get("employer_name", "Unknown")
+        role_name = job_data.get("job_title", "Unknown Role")
+        description = job_data.get("job_description", "")
+        
+        if not description:
+            return False, "No job description available"
+        
+        try:
+            response = self.client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": "You are a job filtering assistant. Answer with YES or NO followed by brief reasoning."},
+                    {"role": "user", "content": f"""Analyze this job posting and answer TWO questions:
+
+1. Is this a GOVERNMENT job? (Federal, state, local government employee positions)
+   - Schools and non-profits are NOT considered government
+   - Government contractors/vendors are NOT considered government employees
+   
+2. Is this INDIRECT procurement? (Buying software, IT, office supplies, services that support operations)
+   - EXCLUDE if it's direct procurement (raw materials, COGS, manufacturing inputs, production goods)
+   - INCLUDE if it's buying things that help the company run (SaaS, equipment, consulting, etc.)
+
+Company: {company_name}
+Role: {role_name}
+Description: {description[:2000]}
+
+Format your response EXACTLY as:
+GOVERNMENT: [YES or NO]
+INDIRECT: [YES or NO]
+REASON: [One sentence explanation]"""}
+                ],
+                max_tokens=150
+            )
+            
+            content = response.choices[0].message.content.strip()
+            
+            # Parse response
+            is_government = False
+            is_indirect = False
+            reason = "Unknown"
+            
+            for line in content.split('\n'):
+                if line.startswith('GOVERNMENT:'):
+                    is_government = 'YES' in line.upper()
+                elif line.startswith('INDIRECT:'):
+                    is_indirect = 'YES' in line.upper()
+                elif line.startswith('REASON:'):
+                    reason = line.replace('REASON:', '').strip()
+            
+            # Include if: NOT government AND IS indirect
+            should_include = (not is_government) and is_indirect
+            
+            if not should_include:
+                if is_government:
+                    reason = f"Excluded: Government job - {reason}"
+                elif not is_indirect:
+                    reason = f"Excluded: Direct procurement/COGS - {reason}"
+            else:
+                reason = f"Included: {reason}"
+            
+            logger.info(f"Filter result for '{role_name}': {should_include} ({reason})")
+            return should_include, reason
+            
+        except Exception as e:
+            logger.error(f"Filtering failed for {role_name}: {e}")
+            # On error, include the job to avoid false negatives
+            return True, f"Filter error - included by default"
+
     def extract_details(self, job_data):
         """
         Extracts:

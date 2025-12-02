@@ -11,7 +11,11 @@ class JobFetcher:
         self.api_host = "jsearch.p.rapidapi.com"
         self.base_url = "https://jsearch.p.rapidapi.com/search"
 
-    def fetch_jobs(self, query="procurement", days_posted=1):
+    def fetch_jobs(self, query="procurement", days_posted=1, max_pages=10):
+        """
+        Fetch jobs with pagination to get all available results.
+        max_pages: safety limit to avoid excessive API calls (default 10 pages = ~100 jobs)
+        """
         if not self.api_key:
             logger.warning("RAPIDAPI_KEY not found. Cannot fetch jobs.")
             return []
@@ -27,19 +31,36 @@ class JobFetcher:
         if days_posted > 1:
             date_filter = '3days' # Approximation for weekend
 
-        params = {
-            "query": query,
-            "page": "1",
-            "num_pages": "1", # Free tier limit caution
-            "date_posted": date_filter
-        }
+        all_jobs = []
+        page = 1
 
-        try:
-            response = requests.get(self.base_url, headers=headers, params=params)
-            response.raise_for_status()
-            data = response.json()
-            
-            return data.get("data", [])
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Error fetching jobs: {e}")
-            return []
+        while page <= max_pages:
+            params = {
+                "query": query,
+                "page": str(page),
+                "num_pages": "1",
+                "date_posted": date_filter
+            }
+
+            try:
+                logger.info(f"Fetching page {page}...")
+                response = requests.get(self.base_url, headers=headers, params=params)
+                response.raise_for_status()
+                data = response.json()
+                
+                jobs = data.get("data", [])
+                if not jobs:
+                    # No more jobs available
+                    logger.info(f"No more jobs found at page {page}. Total fetched: {len(all_jobs)}")
+                    break
+                
+                all_jobs.extend(jobs)
+                logger.info(f"Page {page}: fetched {len(jobs)} jobs (total so far: {len(all_jobs)})")
+                
+                page += 1
+                
+            except requests.exceptions.RequestException as e:
+                logger.error(f"Error fetching page {page}: {e}")
+                break
+
+        return all_jobs
