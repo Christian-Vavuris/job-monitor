@@ -1,0 +1,36 @@
+name: Daily Job Scan
+
+on:
+  schedule:
+    # Runs at 13:00 UTC (6:00 AM PST) every Monday-Friday
+    - cron: '0 13 * * 1-5'
+  workflow_dispatch: # Allow manual trigger
+
+jobs:
+  scan_jobs:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+      
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+        
+    - name: Install dependencies
+      run: |
+        cd job_monitor
+        pip install -r requirements.txt
+        
+    - name: Run Job Monitor
+      env:
+        RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
+        OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        EMAIL_USER: ${{ secrets.EMAIL_USER }}
+        EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+        EMAIL_TO: ${{ secrets.EMAIL_TO }}
+      run: |
+        cd job_monitor
+        python main.py
