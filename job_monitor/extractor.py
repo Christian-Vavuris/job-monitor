@@ -18,7 +18,8 @@ class JobExtractor:
         Extracts:
         - Company Name
         - Role Name
-        - Concise itemized list of responsibilities
+        - Top 3-4 key responsibilities
+        - Role type (IC or Management)
         - Link to job posting
         """
         company_name = job_data.get("employer_name", "Unknown Company")
@@ -27,30 +28,56 @@ class JobExtractor:
         description = job_data.get("job_description", "")
 
         responsibilities = []
+        role_type = "Unknown"
 
         if self.client and description:
             try:
                 response = self.client.chat.completions.create(
                     model="gpt-4o-mini", # Cost effective
                     messages=[
-                        {"role": "system", "content": "You are a helpful assistant that extracts job responsibilities."},
-                        {"role": "user", "content": f"Extract a concise, itemized list of the role's responsibilities from the following job description. Return ONLY the list items, starting with a dash. Keep it brief.\n\n{description[:4000]}"}
+                        {"role": "system", "content": "You are a helpful assistant that analyzes job postings."},
+                        {"role": "user", "content": f"""Analyze this job description and provide:
+1. The top 3-4 MOST IMPORTANT responsibilities (return as a list with dashes)
+2. Whether this is an Individual Contributor (IC) or Management role
+
+Format your response EXACTLY like this:
+ROLE_TYPE: [IC or Management]
+RESPONSIBILITIES:
+- First responsibility
+- Second responsibility
+- Third responsibility
+
+Job Description:
+{description[:4000]}"""}
                     ],
                     max_tokens=300
                 )
                 content = response.choices[0].message.content.strip()
-                # Split by lines and clean up
-                responsibilities = [line.strip().lstrip('- ').strip() for line in content.split('\n') if line.strip()]
+                
+                # Parse the response
+                lines = content.split('\n')
+                for i, line in enumerate(lines):
+                    if line.startswith('ROLE_TYPE:'):
+                        role_type = line.replace('ROLE_TYPE:', '').strip()
+                    elif line.strip().startswith('-'):
+                        responsibilities.append(line.strip().lstrip('- ').strip())
+                
+                # Limit to 4 responsibilities
+                responsibilities = responsibilities[:4]
+                
             except Exception as e:
                 logger.error(f"LLM extraction failed: {e}")
                 responsibilities = ["Could not extract responsibilities via LLM."]
+                role_type = "Unknown"
         else:
             # Fallback if no LLM or empty description
             responsibilities = ["LLM extraction unavailable. Please check the job link for details."]
+            role_type = "Unknown"
 
         return {
             "company": company_name,
             "role": role_name,
+            "role_type": role_type,
             "responsibilities": responsibilities,
             "link": job_link
         }
