@@ -11,7 +11,7 @@ class JobFetcher:
         self.api_host = "jsearch.p.rapidapi.com"
         self.base_url = "https://jsearch.p.rapidapi.com/search"
 
-    def fetch_jobs(self, query="procurement", days_posted=1, max_pages=10):
+    def fetch_jobs(self, query="procurement in USA", days_posted=1, max_pages=10):
         """
         Fetch jobs with pagination to get all available results.
         max_pages: safety limit to avoid excessive API calls (default 10 pages = ~100 jobs)

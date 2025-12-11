@@ -29,7 +29,7 @@ def main():
 
         # 1. Fetch ALL Jobs (with pagination)
         logger.info("Fetching procurement jobs...")
-        jobs = fetcher.fetch_jobs(query="procurement", days_posted=1)
+        jobs = fetcher.fetch_jobs(query="procurement in USA", days_posted=1)
         logger.info(f"Found {len(jobs)} total jobs from API.")
 
         if not jobs:
